@@ -1,3 +1,40 @@
+## CIS 285 Final Project
+
+- **Student:** Lea Nahli
+- **Selected feature:** F3 — Monthly Budget
+
+The Monthly Budget feature lets users set, update, and clear an optional monthly budget for a group. It calculates current-calendar-month spending independently of the selected Stats date range, excludes reimbursements, validates invalid or non-positive input on the server, and clearly warns when spending exceeds the configured budget.
+
+### Try the feature
+
+1. Create a new GitHub Codespace on the `main` branch.
+2. Allow the automatic setup to complete.
+3. Open forwarded port 3000.
+4. Navigate to `/groups/final-demo`.
+5. Open **Stats** to view the monthly budget and spending.
+6. Open **Settings** to update or clear the budget.
+7. Return to **Stats** to observe the updated budget status.
+
+The demo is automatically seeded with three participants, three expenses totaling $170.75, and a $150 monthly budget.
+
+### Verified results
+
+- 48 passing Jest test suites.
+- 572 passing test runs.
+- Type checking passed.
+- Lint passed with pre-existing warnings.
+- Manual feature verification completed.
+
+### Project resources
+
+- [Feature plan](docs/final/feature-plan.md)
+- [AI usage log](AI_LOG.md)
+- [Pull request leanahli71/cis285-final-nlea#1](https://github.com/leanahli71/cis285-final-nlea/pull/1)
+
+This project is based on the original [MIT-licensed Spliit project](https://github.com/spliit-app/spliit).
+
+---
+
 # CIS 285 Final Project Starter (Spliit)
 
 This repository is the **starter template** for the CIS 285 Software Engineering Tools final project at the University of Michigan–Dearborn. It contains [Spliit](https://github.com/spliit-app/spliit) (MIT License, by Sebastien Castiel and contributors), copied from upstream commit [`f293974`](https://github.com/spliit-app/spliit/commit/f293974bb3f0da063c1ced76a4abeb48eddee1e3) (Nov 12, 2026), plus a dev container set up for GitHub Codespaces.
