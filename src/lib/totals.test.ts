@@ -4,6 +4,7 @@ import {
   filterExpensesByDateRange,
   getExpensesByCategory,
   getExpensesByMonth,
+  getMonthlyBudgetStatus,
   getRecurringSpending,
   getSpendingByCategory,
   getSpendingByParticipant,
@@ -411,6 +412,67 @@ describe('filterExpensesByDateRange', () => {
 
   it('supports an open-ended lower bound', () => {
     expect(filterExpensesByDateRange(expenses, '2026-02-10')).toHaveLength(2)
+  })
+
+  it('includes month boundaries and excludes out-of-range and reimbursed spending', () => {
+    const expenses = [
+      makeExpense({
+        amount: 100,
+        expenseDate: new Date('2026-01-31T00:00:00Z'),
+      }),
+      makeExpense({
+        amount: 200,
+        expenseDate: new Date('2026-02-01T00:00:00Z'),
+      }),
+      makeExpense({
+        amount: 300,
+        expenseDate: new Date('2026-02-28T00:00:00Z'),
+      }),
+      makeExpense({
+        amount: 400,
+        expenseDate: new Date('2026-03-01T00:00:00Z'),
+      }),
+      makeExpense({
+        amount: 500,
+        isReimbursement: true,
+        expenseDate: new Date('2026-02-15T00:00:00Z'),
+      }),
+    ]
+
+    const monthToDateExpenses = filterExpensesByDateRange(
+      expenses,
+      '2026-02-01',
+      '2026-02-28',
+    )
+
+    expect(getTotalGroupSpending(monthToDateExpenses)).toBe(500)
+  })
+})
+
+describe('getMonthlyBudgetStatus', () => {
+  it('reports the amount remaining below budget', () => {
+    expect(getMonthlyBudgetStatus(9_500, 10_000)).toEqual({
+      overBudget: false,
+      difference: 500,
+    })
+  })
+
+  it('does not report spending equal to the budget as over budget', () => {
+    expect(getMonthlyBudgetStatus(10_000, 10_000)).toEqual({
+      overBudget: false,
+      difference: 0,
+    })
+  })
+
+  it('reports the amount over budget', () => {
+    expect(getMonthlyBudgetStatus(10_500, 10_000)).toEqual({
+      overBudget: true,
+      difference: 500,
+    })
+  })
+
+  it('returns no budget status when the group has no budget', () => {
+    expect(getMonthlyBudgetStatus(10_500, null)).toBeNull()
   })
 })
 

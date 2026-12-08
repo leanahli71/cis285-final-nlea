@@ -39,7 +39,13 @@ import {
   GROUP_INFORMATION_MAX,
   groupFormSchema,
   GroupFormValues,
+  MAX_GROUP_MONTHLY_BUDGET,
 } from '@/lib/schemas'
+import {
+  amountAsMinorUnits,
+  formatAmountAsDecimal,
+  getCurrencyFromGroup,
+} from '@/lib/utils'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { Save, Trash2 } from 'lucide-react'
 import { useLocale, useTranslations } from 'next-intl'
@@ -79,6 +85,7 @@ export function GroupForm({
           information: group.information ?? '',
           currency: group.currency ?? '',
           currencyCode: group.currencyCode ?? '',
+          monthlyBudget: group.monthlyBudget,
           participants: group.participants,
         }
       : {
@@ -86,12 +93,20 @@ export function GroupForm({
           information: '',
           currency: '',
           currencyCode: defaultCurrencyCode, // TODO: derive from the locale when not configured
+          monthlyBudget: null,
           participants: [
             { name: t('Participants.John') },
             { name: t('Participants.Jane') },
             { name: t('Participants.Jack') },
           ],
         },
+  })
+  const [isMonthlyBudgetInputEmpty, setIsMonthlyBudgetInputEmpty] = useState(
+    group?.monthlyBudget == null,
+  )
+  const currency = getCurrencyFromGroup({
+    currency: form.watch('currency') ?? '',
+    currencyCode: form.watch('currencyCode') ?? '',
   })
   const { fields, append, remove } = useFieldArray({
     control: form.control,
@@ -225,6 +240,62 @@ export function GroupForm({
                   </FormControl>
                   <FormDescription>
                     {t('CurrencyField.description')}
+                  </FormDescription>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+
+            <FormField
+              control={form.control}
+              name="monthlyBudget"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>{t('MonthlyBudgetField.label')}</FormLabel>
+                  <FormControl>
+                    <Input
+                      className="text-base"
+                      type="text"
+                      inputMode="decimal"
+                      value={
+                        isMonthlyBudgetInputEmpty || field.value == null
+                          ? ''
+                          : formatAmountAsDecimal(field.value, currency)
+                      }
+                      onChange={(event) => {
+                        const value = event.currentTarget.value
+                        setIsMonthlyBudgetInputEmpty(value === '')
+                        if (value === '') {
+                          field.onChange(null)
+                          return
+                        }
+                        const amount = Number(value)
+                        if (!Number.isFinite(amount)) {
+                          field.onChange(Number.NaN)
+                          return
+                        }
+
+                        const minorUnits = amountAsMinorUnits(amount, currency)
+                        const hasValidPrecision =
+                          minorUnits > MAX_GROUP_MONTHLY_BUDGET ||
+                          Number(
+                            formatAmountAsDecimal(minorUnits, currency),
+                          ) === amount
+                        field.onChange(
+                          hasValidPrecision ? minorUnits : Number.NaN,
+                        )
+                      }}
+                      onBlur={(event) => {
+                        field.onBlur()
+                        if (event.currentTarget.value === '') {
+                          setIsMonthlyBudgetInputEmpty(true)
+                          field.onChange(null)
+                        }
+                      }}
+                    />
+                  </FormControl>
+                  <FormDescription>
+                    {t('MonthlyBudgetField.description')}
                   </FormDescription>
                   <FormMessage />
                 </FormItem>

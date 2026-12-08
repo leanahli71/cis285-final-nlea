@@ -1,9 +1,11 @@
+import { getRangeForPeriod } from '@/app/groups/[groupId]/stats/stats-range'
 import {
   getActiveRecurringExpenses,
   getGroup,
   getGroupExpenses,
 } from '@/lib/api'
 import { getMonthlyCategorySpending } from '@/lib/monthly-spending'
+import { monthToDateRangeSchema } from '@/lib/schemas'
 import {
   filterExpensesByDateRange,
   getRecurringSpending,
@@ -28,45 +30,62 @@ import { z } from 'zod'
  */
 export const getStatsOverviewProcedure = baseProcedure
   .input(
-    z.object({
-      groupId: z.string().min(1),
-      participantId: z.string().optional(),
-      from: z.string().optional(),
-      to: z.string().optional(),
-    }),
+    z
+      .object({
+        groupId: z.string().min(1),
+        participantId: z.string().optional(),
+        from: z.string().optional(),
+        to: z.string().optional(),
+      })
+      .and(monthToDateRangeSchema),
   )
-  .query(async ({ input: { groupId, participantId, from, to } }) => {
-    // getGroupExpenses and getActiveRecurringExpenses both materialize due
-    // recurring frames; run them sequentially so the two passes don't race
-    // each other (the second is a no-op once the first has materialized).
-    const [group, allExpenses] = await Promise.all([
-      getGroup(groupId),
-      getGroupExpenses(groupId),
-    ])
-    const recurringExpenses = await getActiveRecurringExpenses(groupId)
+  .query(
+    async ({
+      input: { groupId, participantId, from, to, monthFrom, monthTo },
+    }) => {
+      // getGroupExpenses and getActiveRecurringExpenses both materialize due
+      // recurring frames; run them sequentially so the two passes don't race
+      // each other (the second is a no-op once the first has materialized).
+      const [group, allExpenses] = await Promise.all([
+        getGroup(groupId),
+        getGroupExpenses(groupId),
+      ])
+      const recurringExpenses = await getActiveRecurringExpenses(groupId)
 
-    const expenses = filterExpensesByDateRange(allExpenses, from, to)
-    const participants = group?.participants ?? []
+      const expenses = filterExpensesByDateRange(allExpenses, from, to)
+      const monthRange =
+        monthFrom !== undefined && monthTo !== undefined
+          ? { from: monthFrom, to: monthTo }
+          : getRangeForPeriod('thisMonth')
+      const monthToDateExpenses = filterExpensesByDateRange(
+        allExpenses,
+        monthRange.from,
+        monthRange.to,
+      )
+      const participants = group?.participants ?? []
 
-    return {
-      totalGroupSpendings: getTotalGroupSpending(expenses),
-      totalParticipantSpendings:
-        participantId !== undefined
-          ? getTotalActiveUserPaidFor(participantId, expenses)
-          : undefined,
-      totalParticipantShare:
-        participantId !== undefined
-          ? getTotalActiveUserShare(participantId, expenses)
-          : undefined,
-      summary: getSpendingSummary(expenses),
-      months: getSpendingOverTime(expenses),
-      monthlyCategorySpending: getMonthlyCategorySpending(expenses, {
-        grouping: 'category',
-        from,
-        to,
-      }),
-      participants: getSpendingByParticipant(participants, expenses),
-      categories: getSpendingByCategory(expenses),
-      recurring: getRecurringSpending(recurringExpenses),
-    }
-  })
+      return {
+        monthlyBudget: group?.monthlyBudget ?? null,
+        monthToDateSpending: getTotalGroupSpending(monthToDateExpenses),
+        totalGroupSpendings: getTotalGroupSpending(expenses),
+        totalParticipantSpendings:
+          participantId !== undefined
+            ? getTotalActiveUserPaidFor(participantId, expenses)
+            : undefined,
+        totalParticipantShare:
+          participantId !== undefined
+            ? getTotalActiveUserShare(participantId, expenses)
+            : undefined,
+        summary: getSpendingSummary(expenses),
+        months: getSpendingOverTime(expenses),
+        monthlyCategorySpending: getMonthlyCategorySpending(expenses, {
+          grouping: 'category',
+          from,
+          to,
+        }),
+        participants: getSpendingByParticipant(participants, expenses),
+        categories: getSpendingByCategory(expenses),
+        recurring: getRecurringSpending(recurringExpenses),
+      }
+    },
+  )

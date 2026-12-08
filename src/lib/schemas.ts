@@ -4,6 +4,46 @@ import * as z from 'zod'
 
 export const GROUP_INFORMATION_MAX = 10_000
 export const EXPENSE_NOTES_MAX = 5_000
+export const MAX_GROUP_MONTHLY_BUDGET = 2_147_483_647
+
+export const monthToDateRangeSchema = z
+  .object({
+    monthFrom: z.iso.date().optional(),
+    monthTo: z.iso.date().optional(),
+  })
+  .superRefine(({ monthFrom, monthTo }, ctx) => {
+    if (monthFrom === undefined && monthTo === undefined) return
+    if (monthFrom === undefined || monthTo === undefined) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: 'monthBoundsRequired',
+        path: [monthFrom === undefined ? 'monthFrom' : 'monthTo'],
+      })
+      return
+    }
+
+    if (!monthFrom.endsWith('-01')) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: 'monthRangeStart',
+        path: ['monthFrom'],
+      })
+    }
+    if (monthFrom.slice(0, 7) !== monthTo.slice(0, 7)) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: 'monthRangeSameMonth',
+        path: ['monthTo'],
+      })
+    }
+    if (monthTo < monthFrom) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: 'monthRangeOrder',
+        path: ['monthTo'],
+      })
+    }
+  })
 
 export const groupFormSchema = z
   .object({
@@ -11,6 +51,13 @@ export const groupFormSchema = z
     information: z.string().max(GROUP_INFORMATION_MAX, 'max10000').optional(),
     currency: z.string().min(1, 'min1').max(5, 'max5'),
     currencyCode: z.union([z.string().length(3).nullish(), z.literal('')]), // ISO-4217 currency code
+    monthlyBudget: z
+      .number({ error: 'budgetNumber' })
+      .int('budgetInteger')
+      .min(1, 'budgetPositive')
+      .max(MAX_GROUP_MONTHLY_BUDGET, 'budgetMaximum')
+      .nullable()
+      .optional(),
     participants: z
       .array(
         z.object({

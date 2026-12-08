@@ -20,6 +20,7 @@ export async function createGroup(groupFormValues: GroupFormValues) {
       information: groupFormValues.information,
       currency: groupFormValues.currency,
       currencyCode: groupFormValues.currencyCode,
+      monthlyBudget: groupFormValues.monthlyBudget ?? null,
       participants: {
         createMany: {
           data: groupFormValues.participants.map(({ name }) => ({
@@ -364,6 +365,11 @@ export async function updateGroup(
 
   await logActivity(groupId, ActivityType.UPDATE_GROUP, { participantId })
 
+  const monthlyBudgetData =
+    groupFormValues.monthlyBudget !== undefined
+      ? { monthlyBudget: groupFormValues.monthlyBudget }
+      : {}
+
   return prisma.group.update({
     where: { id: groupId },
     data: {
@@ -371,6 +377,7 @@ export async function updateGroup(
       information: groupFormValues.information,
       currency: groupFormValues.currency,
       currencyCode: groupFormValues.currencyCode,
+      ...monthlyBudgetData,
       participants: {
         deleteMany: existingGroup.participants.filter(
           (p) => !groupFormValues.participants.some((p2) => p2.id === p.id),

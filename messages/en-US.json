@@ -132,6 +132,10 @@
       "editDescription": "All amounts and balances will be in this currency. Changing this will NOT convert expenses already entered, except when the currency has different \"minor units\" than the current one (e.g. changing from US Dollar to Japanese Yen)",
       "customOption": "Custom"
     },
+    "MonthlyBudgetField": {
+      "label": "Monthly budget",
+      "description": "Optional spending target for the group, in its main currency."
+    },
     "Participants": {
       "title": "Participants",
       "description": "Enter the name for each participant.",
@@ -378,6 +382,15 @@
       "yourEarnings": "Your total earnings",
       "yourShare": "Your total share"
     },
+    "Budget": {
+      "title": "Monthly budget",
+      "description": "Spending from the first of this month through today, excluding reimbursements.",
+      "notSet": "No monthly budget is set for this group.",
+      "spent": "Spent this month",
+      "limit": "Budget",
+      "remaining": "{amount} remaining",
+      "overBy": "Over budget by {amount}"
+    },
     "Summary": {
       "title": "Summary",
       "description": "Key figures for the selected period.",
@@ -505,7 +518,15 @@
     "paidForMin1": "The expense must be paid for at least one participant.",
     "noZeroShares": "All shares must be higher than 0.",
     "amountSum": "The amounts add up to {sum}, {difference} {direction, select, over {more} other {less}} than the expense amount ({amount}).",
-    "percentageSum": "The percentages add up to {sum}%, {difference}% {direction, select, over {more} other {less}} than 100%."
+    "percentageSum": "The percentages add up to {sum}%, {difference}% {direction, select, over {more} other {less}} than 100%.",
+    "budgetNumber": "Enter a valid budget amount.",
+    "budgetInteger": "The budget must be a whole number of minor currency units.",
+    "budgetPositive": "The budget must be greater than zero.",
+    "budgetMaximum": "The budget exceeds the maximum supported amount.",
+    "monthBoundsRequired": "Provide both month-to-date date bounds.",
+    "monthRangeStart": "The month-to-date range must start on the first day of a month.",
+    "monthRangeSameMonth": "The month-to-date range must stay within one month.",
+    "monthRangeOrder": "The end date must not be before the start date."
   },
   "Categories": {
     "search": "Search category...",

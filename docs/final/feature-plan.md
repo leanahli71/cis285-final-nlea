@@ -11,18 +11,20 @@ An expense is submitted in `ExpenseForm` in `src/app/groups/[groupId]/expenses/e
 ## 2. Existing code I will change
 
 - `prisma/schema.prisma` — add nullable `Group.monthlyBudget : Int?`, stored in integer minor currency units.
-- `prisma/migrations/<timestamp>_add_monthly_budget/migration.sql` — new migration named `add_monthly_budget`; add the nullable integer column without changing existing rows. This migration does not exist yet.
+- `prisma/migrations/20261208013001_add_monthly_budget/migration.sql` — adds the nullable integer column without changing existing rows. The migration was created and applied.
 - `src/lib/schemas.ts` — extend `groupFormSchema` so the submitted budget is optional/clearable and, when set, must be a valid positive amount. The schema is used by both group create and update procedures.
 - `src/components/group-form.tsx` — add a budget input to the shared group form used by group creation and settings; show the saved amount using the group's currency and convert input to minor units for submission.
 - `src/lib/api.ts` — persist the validated integer minor-unit budget in `createGroup()` and `updateGroup()`. On update, write the field only when supplied; null clears it, while omission preserves the existing value. On create, omission leaves it null.
-- `src/trpc/routers/groups/create.procedure.ts` and `src/trpc/routers/groups/update.procedure.ts` — retain the existing procedure contracts while ensuring their shared schema validates budget data server-side.
 - `src/trpc/routers/groups/stats/overview.procedure.ts` — add budget details to the existing overview response and calculate month-to-date group spending independently of the selected Stats range.
 - `src/lib/totals.ts` — reuse date filtering and non-reimbursement totals, and provide a small pure budget-status helper so below/equal/above-threshold behavior is testable. `getTotalGroupSpending()` already excludes reimbursements.
 - `src/app/groups/[groupId]/stats/page.client.tsx` — render the budget and spending summary in the existing Stats page.
-- `messages/en-US.json` — add labels, descriptions, and over-budget text for the settings input and Stats display. Add corresponding entries to the other existing `messages/*.json` catalogs as appropriate for localization.
-- `package.json` — register the `seed:demo` npm script so Codespaces can invoke demo seeding.
-- `src/scripts/seedDemo.ts` — new idempotent demo seed script; this file does not exist yet.
-- `src/lib/schemas.test.ts` and `src/lib/totals.test.ts` — extend the existing focused schema and calculation tests for invalid budgets, date boundaries, reimbursement exclusion, and below/equal/above-budget comparisons.
+- `messages/en-US.json` — add labels, descriptions, and over-budget text for the settings input and Stats display. Other locale catalogs inherit these strings through the existing English fallback.
+- `package.json` — register the `seed:demo` npm script so Codespaces can invoke demo seeding, and preload `dotenv/config` for standalone execution.
+- `src/scripts/seedDemo.ts` — idempotent demo seed with the `final-demo` group, three participants, a configured budget, and dynamically dated expenses.
+- `src/lib/schemas.test.ts` — cover valid, omitted, and invalid budgets and month-bound validation.
+- `src/lib/api.test.ts` — verify that null clears a saved budget and omission preserves it on update.
+- `src/lib/totals.test.ts` — cover month boundaries, reimbursement exclusion, and below/equal/above-budget comparisons.
+- `src/trpc/routers/groups/stats/overview.procedure.test.ts` — verify month-to-date spending is independent of the selected Stats range.
 
 ## 3. Requirements
 
@@ -85,6 +87,18 @@ Extend `src/lib/schemas.test.ts` to cover valid positive budgets, valid null/omi
 ### Sequence diagram
 
 `design/final/sequence.puml` shows the settings save and Stats read paths through the UI, existing tRPC routing, Zod validation, shared logic, Prisma, and PostgreSQL. The save path reuses the group create/update procedures; the read path extends the existing Stats overview procedure.
+
+### Test results
+
+| Requirement | Verification method                                                                                    | Actual status                                                                                                                                                                                  |
+| ----------- | ------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| FR-01       | Jest schema/API/form regression tests; manual save, update, reload, and clear checks                   | **PASS**: manual budget persisted across restart, updated from $150 to $100, and clearing displayed “No monthly budget is set for this group.”                                                 |
+| FR-02       | Jest schema tests; manual negative-input check                                                         | **PASS**: manual -$50 was rejected with “The budget must be greater than zero.”                                                                                                                |
+| FR-03       | Jest month-boundary/reimbursement and selected-range-independence tests; manual Stats date-range check | **PASS**: $115.75 month-to-date spend and $34.25 remaining were correct; selecting Nov 1–30, 2026 did not alter the December budget calculation.                                               |
+| FR-04       | Jest below/equal/above budget tests; manual overspending display check                                 | **PASS**: a $100 budget showed an over-budget warning of $15.75.                                                                                                                               |
+| NFR-01      | Full Jest suite, TypeScript check, lint, and two consecutive demo seed runs                            | **PASS**: 48 suites / 572 tests; type-check passed; lint exited successfully with existing warnings; seed retained one group with three participants, three expenses, and a configured budget. |
+
+Manual results above were reported by the user. Demo seeding was independently verified against PostgreSQL after two consecutive runs. `npm run lint` completed successfully; remaining warnings are existing React/hooks warnings and are not introduced by the feature changes.
 
 ## Independent AI Review
 
