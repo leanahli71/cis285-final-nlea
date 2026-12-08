@@ -1,0 +1,165 @@
+@startuml
+title Spliit Prisma Data Model
+
+skinparam classAttributeIconSize 0
+skinparam shadowing false
+skinparam linetype ortho
+hide circle
+
+enum SplitMode {
+  EVENLY
+  BY_SHARES
+  BY_PERCENTAGE
+  BY_AMOUNT
+}
+
+enum RecurrenceRule {
+  NONE
+  DAILY
+  WEEKLY
+  MONTHLY
+  YEARLY
+}
+
+enum ActivityType {
+  UPDATE_GROUP
+  CREATE_EXPENSE
+  UPDATE_EXPENSE
+  DELETE_EXPENSE
+  SCHEDULE_GROUP_DELETION
+  RESTORE_GROUP
+}
+
+class Group {
+  <<model>>
+  + id : String <<PK>>
+  + name : String
+  + information : String? <<Text>>
+  + currency : String = "$"
+  + currencyCode : String?
+  + createdAt : DateTime = now()
+  + deleteAt : DateTime?
+  --
+  + participants : Participant[] <<relation>>
+  + expenses : Expense[] <<relation>>
+  + activities : Activity[] <<relation>>
+}
+
+class Participant {
+  <<model>>
+  + id : String <<PK>>
+  + name : String
+  + groupId : String <<FK>>
+  --
+  + group : Group <<relation>>
+  + expensesPaidBy : Expense[] <<relation>>
+  + expensesPaidFor : ExpensePaidFor[] <<relation>>
+}
+
+class Category {
+  <<model>>
+  + id : Int <<PK>> <<autoincrement>>
+  + grouping : String
+  + name : String
+  --
+  + Expense : Expense[] <<relation>>
+}
+
+class Expense {
+  <<model>>
+  + id : String <<PK>>
+  + expenseDate : DateTime = CURRENT_DATE
+  + title : String
+  + categoryId : Int = 0 <<FK>>
+  + amount : Int
+  + originalAmount : Int?
+  + originalCurrency : String?
+  + conversionRate : Decimal?
+  + paidById : String <<FK>>
+  + groupId : String <<FK>>
+  + isReimbursement : Boolean = false
+  + splitMode : SplitMode = EVENLY
+  + createdAt : DateTime = now()
+  + notes : String?
+  + recurrenceRule : RecurrenceRule? = NONE
+  + recurringExpenseLinkId : String? <<scalar, no declared relation>>
+  --
+  + group : Group <<relation>>
+  + category : Category? <<relation>>
+  + paidBy : Participant <<relation>>
+  + paidFor : ExpensePaidFor[] <<relation>>
+  + documents : ExpenseDocument[] <<relation>>
+  + recurringExpenseLink : RecurringExpenseLink? <<relation>>
+}
+
+class ExpensePaidFor {
+  <<model / junction>>
+  + expenseId : String <<PK, FK>>
+  + participantId : String <<PK, FK>>
+  + shares : Int = 1
+  --
+  + expense : Expense <<relation>>
+  + participant : Participant <<relation>>
+}
+
+class ExpenseDocument {
+  <<model>>
+  + id : String <<PK>>
+  + url : String
+  + width : Int
+  + height : Int
+  + expenseId : String? <<FK>>
+  --
+  + Expense : Expense? <<relation>>
+}
+
+class RecurringExpenseLink {
+  <<model>>
+  + id : String <<PK>>
+  + groupId : String <<scalar, no declared relation>>
+  + currentFrameExpenseId : String <<unique FK>>
+  + nextExpenseCreatedAt : DateTime?
+  + nextExpenseDate : DateTime
+  + anchorDay : Int?
+  --
+  + currentFrameExpense : Expense <<relation>>
+}
+
+class Activity {
+  <<model>>
+  + id : String <<PK>>
+  + groupId : String <<FK>>
+  + time : DateTime = now()
+  + activityType : ActivityType
+  + participantId : String? <<scalar, no declared relation>>
+  + expenseId : String? <<scalar, no declared relation>>
+  + data : String?
+  --
+  + group : Group <<relation>>
+}
+
+Group "1" --> "0..*" Participant : participants
+Group "1" --> "0..*" Expense : expenses
+Group "1" --> "0..*" Activity : activities
+
+Expense "0..*" --> "1" Participant : paidBy
+Participant "1" --> "0..*" ExpensePaidFor : expensesPaidFor
+
+Expense "0..*" --> "0..1" Category : category
+Expense "1" --> "0..*" ExpensePaidFor : paidFor
+ExpensePaidFor "0..*" --> "1" Participant : participant
+
+Expense "0..1" <-- "0..*" ExpenseDocument : documents
+Expense "1" --> "0..1" RecurringExpenseLink : recurringExpenseLink
+
+Expense --> SplitMode
+Expense --> RecurrenceRule
+Activity --> ActivityType
+
+note bottom
+  Scalar FK identifier fields such as groupId, paidById, categoryId,
+  expenseId, participantId, recurringExpenseLinkId, and Activity participantId/expenseId
+  are distinguished from fields explicitly declared as Prisma relations.
+end note
+
+@enduml

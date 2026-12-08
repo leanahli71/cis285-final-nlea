@@ -22,13 +22,16 @@ import {
   CardTitle,
 } from '@/components/ui/card'
 import { useActiveUser } from '@/lib/hooks'
-import { getCurrencyFromGroup } from '@/lib/utils'
+import { getMonthlyBudgetStatus } from '@/lib/totals'
+import { formatCurrency, getCurrencyFromGroup } from '@/lib/utils'
 import { trpc } from '@/trpc/client'
-import { useTranslations } from 'next-intl'
+import { useLocale, useTranslations } from 'next-intl'
 import { useState } from 'react'
+import { getRangeForPeriod } from './stats-range'
 
 export function TotalsPageClient() {
   const t = useTranslations('Stats')
+  const locale = useLocale()
   const { groupId, group } = useCurrentGroup()
   const activeUser = useActiveUser(groupId)
   const participantId =
@@ -37,18 +40,86 @@ export function TotalsPageClient() {
   const [period, setPeriod] = useState<StatsPeriod>('all')
   const [customRange, setCustomRange] = useState<StatsRange>({})
   const range = resolveStatsRange(period, customRange)
+  const monthRange = getRangeForPeriod('thisMonth')
 
   const { data } = trpc.groups.stats.overview.useQuery({
     groupId,
     participantId,
     from: range.from,
     to: range.to,
+    monthFrom: monthRange.from,
+    monthTo: monthRange.to,
   })
 
   const currency = group ? getCurrencyFromGroup(group) : undefined
+  const budgetStatus =
+    data?.monthlyBudget != null
+      ? getMonthlyBudgetStatus(data.monthToDateSpending, data.monthlyBudget)
+      : null
 
   return (
     <>
+      {data && currency && (
+        <Card
+          className={`mb-4 ${budgetStatus?.overBudget ? 'border-destructive' : ''}`}
+        >
+          <CardHeader>
+            <CardTitle>{t('Budget.title')}</CardTitle>
+            <CardDescription>{t('Budget.description')}</CardDescription>
+          </CardHeader>
+          <CardContent>
+            {data.monthlyBudget === null || budgetStatus === null ? (
+              <p>{t('Budget.notSet')}</p>
+            ) : (
+              <>
+                <dl className="grid gap-3 sm:grid-cols-2">
+                  <div>
+                    <dt className="text-sm text-muted-foreground">
+                      {t('Budget.spent')}
+                    </dt>
+                    <dd className="font-medium">
+                      {formatCurrency(
+                        currency,
+                        data.monthToDateSpending,
+                        locale,
+                      )}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="text-sm text-muted-foreground">
+                      {t('Budget.limit')}
+                    </dt>
+                    <dd className="font-medium">
+                      {formatCurrency(currency, data.monthlyBudget, locale)}
+                    </dd>
+                  </div>
+                </dl>
+                <p
+                  className={`mt-3 font-medium ${budgetStatus.overBudget ? 'text-destructive' : ''}`}
+                  role="status"
+                  aria-live="polite"
+                >
+                  {budgetStatus.overBudget
+                    ? t('Budget.overBy', {
+                        amount: formatCurrency(
+                          currency,
+                          budgetStatus.difference,
+                          locale,
+                        ),
+                      })
+                    : t('Budget.remaining', {
+                        amount: formatCurrency(
+                          currency,
+                          budgetStatus.difference,
+                          locale,
+                        ),
+                      })}
+                </p>
+              </>
+            )}
+          </CardContent>
+        </Card>
+      )}
       <StatsRangeSelector
         period={period}
         customRange={customRange}

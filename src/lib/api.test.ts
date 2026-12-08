@@ -1,13 +1,18 @@
-import { getGroupExpenses, updateExpense } from './api'
+import {
+  createGroup,
+  getGroupExpenses,
+  updateExpense,
+  updateGroup,
+} from './api'
 import { prisma } from './prisma'
-import { ExpenseFormValues } from './schemas'
+import { ExpenseFormValues, GroupFormValues } from './schemas'
 
 jest.mock('./prisma', () => ({
   prisma: {
     $transaction: jest.fn(),
     activity: { create: jest.fn() },
     expense: { findMany: jest.fn(), findUnique: jest.fn(), update: jest.fn() },
-    group: { findUnique: jest.fn() },
+    group: { create: jest.fn(), findUnique: jest.fn(), update: jest.fn() },
     recurringExpenseLink: { findMany: jest.fn() },
   },
 }))
@@ -314,5 +319,68 @@ describe('updateExpense', () => {
       nextExpenseDate: new Date(Date.UTC(2025, 0, 22)),
       anchorDay: null,
     })
+  })
+})
+
+describe('updateGroup monthly budget persistence', () => {
+  const groupFormValues = (monthlyBudget?: number | null): GroupFormValues =>
+    ({
+      name: 'Group',
+      information: '',
+      currency: '$',
+      currencyCode: 'USD',
+      participants: [{ id: 'participant-1', name: 'Alex' }],
+      monthlyBudget,
+    }) as GroupFormValues
+
+  beforeEach(() => {
+    jest.clearAllMocks()
+    jest.mocked(prisma.group.findUnique).mockResolvedValue({
+      id: 'group-1',
+      participants: [{ id: 'participant-1' }],
+    } as never)
+    jest.mocked(prisma.activity.create).mockResolvedValue({} as never)
+    jest.mocked(prisma.group.update).mockResolvedValue({} as never)
+  })
+
+  it('clears a saved budget when the submitted value is null', async () => {
+    await updateGroup('group-1', groupFormValues(null))
+
+    expect(jest.mocked(prisma.group.update).mock.calls[0][0].data).toEqual(
+      expect.objectContaining({ monthlyBudget: null }),
+    )
+  })
+
+  it('preserves a saved budget when the submitted value is omitted', async () => {
+    await updateGroup('group-1', groupFormValues())
+
+    const data = jest.mocked(prisma.group.update).mock.calls[0][0].data
+    expect(Object.hasOwn(data, 'monthlyBudget')).toBe(false)
+  })
+})
+
+describe('createGroup monthly budget persistence', () => {
+  const groupFormValues = (monthlyBudget?: number | null): GroupFormValues =>
+    ({
+      name: 'Group',
+      information: '',
+      currency: '$',
+      currencyCode: 'USD',
+      participants: [{ name: 'Alex' }],
+      monthlyBudget,
+    }) as GroupFormValues
+
+  beforeEach(() => {
+    jest.clearAllMocks()
+    jest.mocked(prisma.group.create).mockResolvedValue({} as never)
+  })
+
+  it('defaults an omitted budget to null and persists a supplied budget', async () => {
+    await createGroup(groupFormValues())
+    await createGroup(groupFormValues(12_345))
+
+    const calls = jest.mocked(prisma.group.create).mock.calls
+    expect(calls[0][0].data.monthlyBudget).toBeNull()
+    expect(calls[1][0].data.monthlyBudget).toBe(12_345)
   })
 })

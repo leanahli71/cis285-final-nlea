@@ -1,0 +1,90 @@
+@startuml sequence
+title Monthly Budget — Settings and Stats
+
+skinparam shadowing false
+skinparam sequenceMessageAlign center
+autonumber
+
+actor User
+participant "src/components/group-form.tsx\nGroupForm" as Form
+participant "src/app/groups/[groupId]/edit/\nedit-group.tsx\nEditGroup" as EditUI
+participant "src/app/groups/[groupId]/stats/\npage.client.tsx\nTotalsPageClient" as StatsUI
+participant "src/trpc/client.tsx\nTRPC client" as Client
+participant "src/app/api/trpc/[trpc]/route.ts\nfetchRequestHandler" as Route
+participant "src/trpc/routers/_app.ts\nappRouter" as AppRouter
+participant "src/trpc/routers/groups/index.ts\ngroupsRouter" as GroupsRouter
+participant "src/trpc/routers/groups/update.procedure.ts\nupdateGroupProcedure" as UpdateProcedure
+participant "src/trpc/routers/groups/stats/index.ts\ngroupStatsRouter" as StatsRouter
+participant "src/trpc/routers/groups/stats/\noverview.procedure.ts\ngetStatsOverviewProcedure" as OverviewProcedure
+participant "src/lib/schemas.ts\ngroupFormSchema" as Schema
+participant "src/lib/api.ts\nupdateGroup / getGroup /\ngetGroupExpenses" as Api
+participant "src/lib/totals.ts\nfilterExpensesByDateRange /\ngetTotalGroupSpending" as Totals
+participant "src/lib/prisma.ts\nPrisma client" as Prisma
+database "PostgreSQL" as DB
+
+== Set or update the group budget ==
+User -> Form : Enter budget in group currency
+Form -> Form : Convert to integer minor units
+Form -> EditUI : Submit groupFormValues
+EditUI -> Client : groups.update({ groupId, participantId?,\ngroupFormValues })
+Client -> Route : POST /api/trpc
+Route -> AppRouter : Dispatch request
+AppRouter -> GroupsRouter : groups.update
+GroupsRouter -> UpdateProcedure : updateGroupProcedure
+UpdateProcedure -> Schema : Validate groupFormValues\npositive integer minor units or null
+Schema --> UpdateProcedure : Validated values
+UpdateProcedure -> Api : updateGroup(groupId, groupFormValues)
+Api -> Prisma : getGroup(groupId)
+Prisma -> DB : SELECT Group and participants
+DB --> Prisma : Existing group
+Prisma --> Api : Group
+Api -> Prisma : logActivity(UPDATE_GROUP)
+Prisma -> DB : INSERT Activity
+DB --> Prisma : Activity saved
+Api -> Prisma : prisma.group.update(...)\ninclude monthlyBudget only if supplied
+Prisma -> DB : UPDATE Group\nnull clears; omission preserves budget
+DB --> Prisma : Updated group
+Prisma --> Api : Group result
+Api --> UpdateProcedure : Completion
+UpdateProcedure --> Client : void
+Client --> EditUI : Mutation success
+EditUI -> Client : Invalidate group queries
+
+== Display current-month budget on Stats ==
+User -> StatsUI : Open Stats
+StatsUI -> Client : groups.stats.overview({ groupId, from, to,\nmonthFrom?, monthTo? })
+Client -> Route : POST /api/trpc
+Route -> AppRouter : Dispatch request
+AppRouter -> GroupsRouter : groups.stats
+GroupsRouter -> StatsRouter : overview
+StatsRouter -> OverviewProcedure : getStatsOverviewProcedure
+OverviewProcedure -> OverviewProcedure : Validate range inputs;\nmonth bounds optional for compatibility
+OverviewProcedure -> OverviewProcedure : Validate paired real dates,\nmonth start, order, and same month
+OverviewProcedure -> OverviewProcedure : If both omitted, derive current\nmonth-to-date bounds
+OverviewProcedure -> Api : getGroup(groupId)\ngetGroupExpenses(groupId)
+Api -> Prisma : prisma.group.findUnique(...)\nprisma.expense.findMany(...)
+Prisma -> DB : SELECT Group and Expense rows
+DB --> Prisma : Group budget and expenses
+Prisma --> Api : Group and expenses
+Api --> OverviewProcedure : Group and expenses
+OverviewProcedure -> Totals : Existing selected-range calculations\nfrom allExpenses using from/to
+OverviewProcedure -> Totals : Budget calculation from allExpenses\nusing monthFrom/monthTo; exclude reimbursements
+Totals --> OverviewProcedure : monthToDateSpending
+OverviewProcedure --> Client : Existing overview + monthlyBudget\n+ monthToDateSpending
+Client --> StatsUI : Stats data
+StatsUI -> Totals : Budget status and difference
+StatsUI --> User : Display budget, spending,\nand over-budget state
+
+note over Schema,Api
+  For updates, null explicitly clears monthlyBudget
+  and undefined leaves the existing value unchanged.
+  New groups default to null if the field is omitted.
+end note
+
+note over StatsUI,Totals
+  Supplied month bounds must be paired valid YYYY-MM-DD dates,
+  start on day 1, and form an ordered range within one month.
+  They are independent of the selected Stats chart range.
+end note
+
+@enduml

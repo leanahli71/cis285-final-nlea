@@ -1,0 +1,80 @@
+@startuml architecture
+title Spliit Existing Architecture
+
+skinparam componentStyle rectangle
+skinparam shadowing false
+skinparam packageStyle rectangle
+skinparam linetype ortho
+
+package "1. Browser" as BrowserLayer #F7F7F7 {
+  actor "User" as User
+  component "User browser" as Browser
+}
+
+package "2. Next.js pages and React components" as PageLayer #EEF6FF {
+  component "src/app/layout.tsx\nRootLayout" as RootLayout
+  component "src/app/groups/[groupId]/expenses/create/page.tsx\nExpensePage" as ExpensePage
+  component "src/app/groups/[groupId]/expenses/\ncreate-expense-form.tsx\nCreateExpenseForm" as CreateExpenseForm
+  component "src/app/groups/[groupId]/expenses/\nexpense-form.tsx\nExpenseForm / submit()" as ExpenseForm
+  component "src/components/\nshared React UI components" as ReactComponents
+  component "src/trpc/client.tsx\nTRPCProvider / trpc" as TRPCClient
+}
+
+package "3. tRPC API and routers" as TRPCLayer #F2FFF2 {
+  component "src/app/api/trpc/[trpc]/route.ts\nfetchRequestHandler" as TRPCRoute
+  component "src/trpc/routers/_app.ts\nappRouter" as AppRouter
+  component "src/trpc/routers/groups/index.ts\ngroupsRouter" as GroupsRouter
+  component "src/trpc/routers/groups/expenses/index.ts\ngroupExpensesRouter" as ExpensesRouter
+  component "src/trpc/routers/groups/expenses/\ncreate.procedure.ts\ncreateGroupExpenseProcedure" as CreateProcedure
+  component "src/trpc/init.ts\nbaseProcedure" as TRPCInit
+  component "src/trpc/routers/categories/\nsrc/trpc/routers/groups/" as OtherRouters
+}
+
+package "4. Shared application logic and Zod validation" as LogicLayer #FFF8E8 {
+  component "src/lib/schemas.ts\nexpenseFormSchema" as Schemas
+  component "src/lib/api.ts\ncreateExpense()\ngetGroup() / logActivity()" as APILogic
+  component "src/lib/shares.ts\ngetExpenseShares()" as Shares
+  component "src/lib/utils.ts\ncurrency amount helpers" as Utils
+}
+
+package "5. Prisma and PostgreSQL" as DataLayer #FFF0F0 {
+  component "src/lib/prisma.ts\nPrismaPg + PrismaClient" as Prisma
+  database "PostgreSQL\nExpense / ExpensePaidFor\nExpenseDocument / Activity" as PostgreSQL
+  component "prisma/schema.prisma\nExpense and relation models" as Schema
+}
+
+User --> Browser : uses
+Browser --> RootLayout : requests pages
+RootLayout --> TRPCClient : provides tRPC context
+ExpensePage --> CreateExpenseForm : passes groupId
+CreateExpenseForm --> ExpenseForm : renders and provides onSubmit
+ExpenseForm --> ReactComponents : form controls
+
+ExpenseForm --> Schemas : zodResolver()
+ExpenseForm --> Shares : split preview
+ExpenseForm --> Utils : minor-unit conversion
+CreateExpenseForm --> TRPCClient : groups.expenses.create mutation
+TRPCClient --> TRPCRoute : HTTP POST /api/trpc
+
+TRPCRoute --> AppRouter : dispatches request
+AppRouter --> GroupsRouter : groups.*
+AppRouter --> OtherRouters : categories.* / other procedures
+GroupsRouter --> ExpensesRouter : expenses.*
+ExpensesRouter --> CreateProcedure : create
+CreateProcedure --> TRPCInit : baseProcedure
+CreateProcedure --> Schemas : validates input
+CreateProcedure --> APILogic : createExpense(...)
+
+APILogic --> Prisma : prisma.group / activity / expense operations
+Prisma --> PostgreSQL : PrismaPg / pg adapter
+Schema --> Prisma : generated models and relations
+
+note bottom of LogicLayer
+  Add-expense trace:
+  ExpenseForm.submit() -> CreateExpenseForm.onSubmit() ->
+  trpc.groups.expenses.create -> /api/trpc -> appRouter ->
+  groupsRouter -> groupExpensesRouter -> createGroupExpenseProcedure ->
+  expenseFormSchema -> createExpense() -> Prisma -> PostgreSQL
+end note
+
+@enduml

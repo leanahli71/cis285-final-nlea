@@ -32,6 +32,18 @@ export function getTotalGroupSpending(
   )
 }
 
+export function getMonthlyBudgetStatus(
+  monthToDateSpending: number,
+  monthlyBudget: number | null,
+): { overBudget: boolean; difference: number } | null {
+  if (monthlyBudget === null) return null
+
+  return {
+    overBudget: monthToDateSpending > monthlyBudget,
+    difference: Math.abs(monthlyBudget - monthToDateSpending),
+  }
+}
+
 export function getTotalActiveUserPaidFor(
   activeUserId: string | null,
   expenses: NonNullable<Awaited<ReturnType<typeof getGroupExpenses>>>,
